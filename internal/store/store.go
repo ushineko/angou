@@ -20,6 +20,7 @@ import (
 	"github.com/ushineko/angou/internal/fsx"
 	"github.com/ushineko/angou/internal/keybundle"
 	"github.com/ushineko/angou/internal/pgpcrypto"
+	"github.com/ushineko/angou/internal/twofactor"
 )
 
 const (
@@ -62,6 +63,10 @@ type Meta struct {
 	// VersionFloor is the highest release version ever installed from this
 	// store (R5.4.2), likewise populated by a later pass.
 	VersionFloor string `json:"version_floor,omitempty"`
+	// TwoFactor is the authenticator enrollment (spec 005), or nil when it is
+	// off. An angou that predates the field drops it on the next metadata
+	// write, which is why turning it on raises VersionFloor.
+	TwoFactor *twofactor.Enrollment `json:"two_factor,omitempty"`
 }
 
 // IndexEntry is one row of the listing cache.
@@ -280,6 +285,17 @@ func (s *Store) RaiseVersionFloor(version string, newer func(a, b string) int) (
 	}
 	s.meta.VersionFloor = version
 	return true, s.writeMeta()
+}
+
+// SetTwoFactor records the authenticator enrollment, or removes it when e is nil.
+func (s *Store) SetTwoFactor(e *twofactor.Enrollment) error {
+	previous := s.meta.TwoFactor
+	s.meta.TwoFactor = e
+	if err := s.writeMeta(); err != nil {
+		s.meta.TwoFactor = previous
+		return err
+	}
+	return nil
 }
 
 func (s *Store) sealContainer(plaintext []byte, enc container.Encoding) ([]byte, error) {

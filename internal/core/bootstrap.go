@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/ushineko/angou/internal/buildinfo"
 	"github.com/ushineko/angou/internal/container"
 	"github.com/ushineko/angou/internal/keyring"
 	"github.com/ushineko/angou/internal/localkey"
@@ -188,10 +189,17 @@ func ExportIdentity(dir string, recovery []byte) ([]byte, error) {
 	return store.ExportIdentity(dir, recovery)
 }
 
-// OpenWithExportedIdentity opens a store with an already-recovered identity.
-func OpenWithExportedIdentity(dir string, exported []byte, ev Events) (*Session, error) {
+// OpenWithExportedIdentity opens a store with an already-recovered identity,
+// applying the same version floor and two-factor checks Open does.
+func OpenWithExportedIdentity(dir string, exported []byte, secrets Secrets, ev Events) (*Session, error) {
 	s, err := store.OpenWithExportedIdentity(dir, exported)
 	if err != nil {
+		return nil, err
+	}
+	if err := CheckVersionFloor(s.Meta().VersionFloor, s.Root(), buildinfo.Version); err != nil {
+		return nil, err
+	}
+	if err := admit(s, secrets, ev); err != nil {
 		return nil, err
 	}
 	return &Session{st: s, ev: ev, route: RouteRecovery}, nil

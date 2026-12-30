@@ -577,6 +577,8 @@ func (u *ui) buildMachine() fyne.CanvasObject {
 		widget.NewLabelWithStyle("Routine", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		safe,
 		widget.NewSeparator(),
+		u.buildTwoFactorBlock(),
+		widget.NewSeparator(),
 		u.buildAgentBlock(),
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle("Irreversible", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

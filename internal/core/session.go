@@ -55,7 +55,8 @@ func (r Route) String() string {
 	return "not open"
 }
 
-// Open unlocks the store by whichever route this machine supports.
+// Open unlocks the store by whichever route this machine supports, then asks for
+// an authenticator code where the store requires one.
 //
 // The fast route is the machine-local copy of the identity, unwrapped with the
 // unlock passphrase held in the keyring. The slow route is the store's own key
@@ -73,6 +74,9 @@ func Open(dir string, secrets Secrets, ev Events) (*Session, error) {
 	// perfectly usable once the older binary was installed: it could still read
 	// and write every blob, which is the part that matters.
 	if err := CheckVersionFloor(s.Meta().VersionFloor, s.Root(), buildinfo.Version); err != nil {
+		return nil, err
+	}
+	if err := admit(s, secrets, ev); err != nil {
 		return nil, err
 	}
 	finish(s, ev)
@@ -93,6 +97,9 @@ func OpenDiagnostic(dir string, secrets Secrets, ev Events) (*Session, error) {
 	dir = ExpandPath(dir)
 	s, route, err := open(dir, secrets, ev)
 	if err != nil {
+		return nil, err
+	}
+	if err := admit(s, secrets, ev); err != nil {
 		return nil, err
 	}
 	finish(s, ev)

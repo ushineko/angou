@@ -74,6 +74,15 @@ type AgentState struct {
 	Socket    string
 }
 
+// TwoFactorState is what the Machine section shows about authenticator codes.
+type TwoFactorState struct {
+	Loaded bool
+	// Known is false when the setting could not be read without asking for the
+	// recovery passphrase: it is encrypted inside the store.
+	Known  bool
+	Status core.TwoFactorStatus
+}
+
 // Session is everything the window knows. A passphrase is deliberately not a
 // field here: R7.2 forbids holding one beyond the operation that needed it.
 type Session struct {

@@ -18,6 +18,8 @@ func (cliSecrets) Recovery(p string) ([]byte, error) {
 	return prompt.Passphrase(global.passphraseFD, p)
 }
 
+func (cliSecrets) Code(p string) ([]byte, error) { return prompt.Code(p) }
+
 // unlock opens the store by whichever route this machine supports.
 func unlock() (*core.Session, error) {
 	dir, err := storeDir()

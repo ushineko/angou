@@ -80,6 +80,7 @@ type ui struct {
 	releases   []ReleaseEntry
 	releasesOK bool
 	agentOK    bool
+	twoFactor  TwoFactorState
 	// candidates has no companion flag: the scan is always explicit, so an
 	// empty list means "not scanned yet" unambiguously.
 	candidates []ScanCandidate
@@ -155,7 +156,7 @@ rebuild would start the loads whose completion rebuilds.
 */
 func (u *ui) arrive() {
 	if u.opensWithoutAsking() {
-		u.entriesOK, u.doctorOK, u.agentOK = false, false, false
+		u.entriesOK, u.doctorOK, u.agentOK, u.twoFactor.Loaded = false, false, false, false
 	}
 }
 
@@ -273,6 +274,7 @@ session", which is the same bar contradicting itself.
 func (u *ui) onInvalidate(*shell.Shell) {
 	u.entriesOK = false
 	u.doctorOK = false
+	u.twoFactor.Loaded = false
 	u.agentOK = false
 	u.loadAgent()
 }
@@ -373,5 +375,10 @@ func Actions() []string {
 		// existing-store path of first-run setup: both remember the directory
 		// they were given, in the same file the command writes.
 		"use",
+		"2fa",
+		"2fa enable",
+		"2fa disable",
+		"2fa codes",
+		"2fa status",
 	}
 }

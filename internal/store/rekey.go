@@ -67,6 +67,7 @@ func (s *Store) RekeyIdentity(recovery []byte) (*RekeyResult, error) {
 			BootstrapSHA256:    s.meta.BootstrapSHA256,
 			BootstrapPS1SHA256: s.meta.BootstrapPS1SHA256,
 			VersionFloor:       s.meta.VersionFloor,
+			TwoFactor:          s.meta.TwoFactor,
 		},
 		index:        Index{Entries: map[string]IndexEntry{}},
 		IndexTrusted: true,
