@@ -147,10 +147,8 @@ scripts. Changelog entry. The version number is approved by the user; 0.7.0 is p
 - [x] R1.3 — 2FA is still on after `rekey --identity`
 - [x] R1.4 — The floor rises on enable; a binary built with an older version is refused
 - [x] R1.5 — Enable warns when the store carries no new enough binary
-- [ ] R2.1 — With no grant, each of the recovery, keyring and agent routes asks for a code.
-      Recovery and agent verified; keyring awaits `make e2e-keyring`
-- [ ] R2.1 — `bootstrap` with a wrong code writes no local key and no keyring entry.
-      Local key verified; keyring entry awaits `make e2e-keyring`
+- [x] R2.1 — With no grant, each of the recovery, keyring and agent routes asks for a code
+- [x] R2.1 — `bootstrap` with a wrong code writes no local key and no keyring entry
 - [x] R2.3, R2.4 — A wrong code and a reused code are refused; repeated failures are delayed
 - [x] R2.5 — With no terminal, a command exits non-zero and leaves the store unchanged
 - [x] R2.6 — Exempt operations do not prompt; `doctor` reports 2FA state
