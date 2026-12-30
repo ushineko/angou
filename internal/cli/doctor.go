@@ -89,3 +89,5 @@ func (quietSecrets) Recovery(p string) ([]byte, error) {
 	}
 	return prompt.Passphrase(global.passphraseFD, p)
 }
+
+func (quietSecrets) Code(string) ([]byte, error) { return nil, core.ErrNoSecret }

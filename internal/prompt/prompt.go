@@ -19,6 +19,9 @@ import (
 // ErrNoInput reports that no passphrase source was available.
 var ErrNoInput = errors.New("no passphrase source available")
 
+// ErrNoTerminal reports a code that could not be asked for.
+var ErrNoTerminal = errors.New("no terminal")
+
 // Passphrase reads a passphrase. When fd is non-negative it is read from that
 // already-open file descriptor, which is how the end-to-end suite supplies one
 // without putting it in an environment variable or on a command line, both of
@@ -108,4 +111,22 @@ func Zero(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+}
+
+// Code reads an authenticator or backup code from the terminal.
+//
+// There is deliberately no descriptor or flag for it: a code stands for someone
+// being present, and a script that could supply one would not be (spec 005
+// R2.5).
+func Code(promptText string) ([]byte, error) {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil, fmt.Errorf("%w: this store needs an authenticator code, and there is nowhere to type "+
+			"it.\nRun `angou ls` in a terminal on this machine and enter one; it lasts 24 hours", ErrNoTerminal)
+	}
+	return Passphrase(-1, promptText)
+}
+
+// Interactive reports whether standard input and output are both a terminal.
+func Interactive() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 }

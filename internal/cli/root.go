@@ -75,6 +75,7 @@ func Root() *cobra.Command {
 		newCloneCmd(),
 		newUseCmd(),
 		newAgentCmd(),
+		newTwoFactorCmd(),
 	)
 	return root
 }

@@ -86,6 +86,7 @@ func (u *ui) setStoreDir(dir string) {
 	u.doctor, u.doctorOK = nil, false
 	u.releases, u.releasesOK = nil, false
 	u.agentOK = false
+	u.twoFactor = TwoFactorState{}
 	u.candidates = nil
 	u.sh.Rebuild()
 	if os.Getenv(StoreEnv) != "" && os.Getenv(StoreEnv) != dir {
@@ -109,6 +110,17 @@ func (g guiSecrets) Recovery(prompt string) ([]byte, error) {
 		return nil, core.ErrNoSecret
 	}
 	return secret, nil
+}
+
+// Code asks for an authenticator code. Like Recovery, it keeps no copy.
+func (g guiSecrets) Code(prompt string) ([]byte, error) {
+	answer := make(chan []byte, 1)
+	fyne.Do(func() { g.u.askCode(prompt, answer) })
+	code := <-answer
+	if code == nil {
+		return nil, core.ErrNoSecret
+	}
+	return code, nil
 }
 
 // guiDecider answers core's mid-operation questions in a dialog.
@@ -157,7 +169,14 @@ func (u *ui) withSession(what string, fn func(*core.Session) error) {
 			// Mark the load attempted. Without this a failed or cancelled open
 			// leaves the section asking again on the next rebuild, which turns
 			// one declined passphrase dialog into an endless run of them.
-			fyne.Do(func() { u.entriesOK, u.doctorOK, u.agentOK = true, true, true })
+			//
+			// The route is dropped for the same reason: a machine whose
+			// two-factor code has run out no longer opens without asking, so
+			// arriving at a section must not try again by itself.
+			fyne.Do(func() {
+				u.entriesOK, u.doctorOK, u.agentOK = true, true, true
+				u.session.Route = core.RouteNone
+			})
 			u.report(what, err)
 			return
 		}

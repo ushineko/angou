@@ -409,7 +409,12 @@ func (s *Session) Meta() store.Meta { return s.st.Meta() }
 // why the rotation is not finished until the superseded bundle is pruned.
 func (s *Session) RekeyIdentity(recovery []byte) (*store.RekeyResult, error) {
 	s.ev.logf("rotating the store identity")
-	return s.st.RekeyIdentity(recovery)
+	r, err := s.st.RekeyIdentity(recovery)
+	if err == nil && s.st.Meta().TwoFactor != nil {
+		s.ev.notice("angou: two-factor is still on, with the same authenticator secret. Whoever held the old\n" +
+			"key could read that secret, so replace it: `angou 2fa enable --replace`.")
+	}
+	return r, err
 }
 
 // RewrapRecovery re-wraps the key bundle under a new recovery passphrase.

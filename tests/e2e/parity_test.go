@@ -48,6 +48,13 @@ func TestCLIAndGUIExposeTheSameOperations(t *testing.T) {
 			continue
 		}
 		inCLI[name] = true
+		// 2fa is four operations under one name, so the group being present on
+		// both sides says little. Its subcommands are compared too.
+		if name == "2fa" {
+			for _, sub := range c.Commands() {
+				inCLI[name+" "+strings.Fields(sub.Use)[0]] = true
+			}
+		}
 	}
 
 	inGUI := map[string]bool{}

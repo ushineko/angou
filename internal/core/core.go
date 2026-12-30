@@ -51,13 +51,11 @@ var ErrNoSecret = errors.New("no secret available without prompting")
 // the operation returns — core zeroes it.
 type Secrets interface {
 	Recovery(prompt string) ([]byte, error)
+	// Code asks for an authenticator code or a backup code (spec 005). It is
+	// separate from Recovery because a passphrase may arrive on a descriptor
+	// and a code may only be typed by someone present.
+	Code(prompt string) ([]byte, error)
 }
-
-// SecretFunc adapts a function to Secrets.
-type SecretFunc func(prompt string) ([]byte, error)
-
-// Recovery implements Secrets.
-func (f SecretFunc) Recovery(prompt string) ([]byte, error) { return f(prompt) }
 
 // NoSecrets refuses every request. It is what a non-interactive diagnostic
 // passes when it wants whatever can be learned without asking.
@@ -65,6 +63,9 @@ type NoSecrets struct{}
 
 // Recovery implements Secrets by refusing.
 func (NoSecrets) Recovery(string) ([]byte, error) { return nil, ErrNoSecret }
+
+// Code implements Secrets by refusing.
+func (NoSecrets) Code(string) ([]byte, error) { return nil, ErrNoSecret }
 
 // Events carries what an operation wants to tell the user while it works.
 //

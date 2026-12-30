@@ -11,7 +11,7 @@ with passwords in them.
 *Nothing about your keys or your data lives in this repository. The store stays where you
 put it.*
 
-**Version**: 0.6.1
+**Version**: 0.7.0
 
 > The specs are the design of record, including the alternatives that were rejected and
 > why: [`specs/001`](specs/001-angou-format-keying-and-store.md) for the format, key
@@ -34,6 +34,7 @@ put it.*
   - [Looking at what you have](#looking-at-what-you-have)
   - [Using the store on your other machines](#using-the-store-on-your-other-machines)
   - [Holding the key for a while](#holding-the-key-for-a-while)
+  - [Asking for a code from your phone](#asking-for-a-code-from-your-phone)
   - [Setting up a new machine](#setting-up-a-new-machine)
   - [When something looks wrong](#when-something-looks-wrong)
   - [Changing what protects the store](#changing-what-protects-the-store)
@@ -554,6 +555,49 @@ is on the other end of the socket, and Windows' Unix sockets give no way to ask.
 than serve the key unchecked, `angou agent start` refuses there and says why. The
 Credential Manager covers what the agent is for.
 
+### Asking for a code from your phone
+
+A machine you have bootstrapped opens the store without asking for anything, so anyone at
+your unlocked desktop can read it. You can have angou ask for a code from Google
+Authenticator, or any app that does the same six-digit codes, as well:
+
+```bash
+angou 2fa enable     # shows a QR code, then ten backup codes, once
+angou 2fa status
+angou 2fa codes      # new backup codes; the old ones stop working
+angou 2fa disable
+```
+
+One code lasts 24 hours on the machine where you typed it, counted from when you typed it.
+After that the next command asks again. The setting is part of the store, so you enroll
+once and every machine asks, however it opens the store: the keyring, the agent, or the
+recovery passphrase.
+
+**Upgrade your other machines first.** Turning this on makes the store refuse any angou
+older than 0.7.0, because an older one would ignore the setting and could erase it. Turning
+two-factor off again does not lift that.
+
+**Write the backup codes down.** Each works once in place of a code from the phone. With a
+new phone, run `angou 2fa enable --replace` and give it a code from the old phone or a
+backup code. If you lose the phone and every backup code, angou will not open the store,
+even with the recovery passphrase, and `gpg` alone cannot get you back in either: the key
+bundle is angou's own format.
+
+**Scheduled jobs stop.** With no terminal to type on, a command that needs a code fails and
+says so. A cron job works until the 24 hours run out, then not again until you enter a code
+on that machine. There is no option to pass a code in.
+
+Know what this is. The code is checked by angou, after the store is open in memory. There
+is no server, so the secret that checks codes sits inside the store itself. It stops
+someone using angou at your desk, or using angou elsewhere with your store and your
+passphrase. It does not make the encryption stronger, and it does not stop someone who
+runs a modified angou or their own program with your passphrase or your keyring. Wrong
+codes are slowed down on each machine, and that too only counts for guesses made through
+angou. Setting the clock back within the 24 hours makes them last longer.
+
+`doctor`, `ls --raw`, `clone`, `agent status`, `agent stop`, `bootstrap --forget` and
+`2fa status` never ask for a code. None of them shows what is in the store.
+
 ### Setting up a new machine
 
 This is **optional**, and only for the case where a machine has no `angou` and you want
@@ -800,7 +844,7 @@ below.
 
 ![The Doctor section: findings grouped by subject with a status marker on each row. Store shows the directory and a green tick for the store being present. Key bundle shows argon2id m=64 MiB t=24 p=4, with green ticks for parameters meeting the pinned floor and memory being sufficient. This machine shows an orange warning — "local key: absent — this machine asks for the recovery passphrase" — followed by "to change that: run `angou bootstrap`". Keyring is reachable, with its entry not applicable until the machine is bootstrapped. A superseded-key assertion field sits below the report.](assets/screenshot-doctor.png)
 
-![The Machine section in three parts. Routine: set this machine up, change the machine password, change the recovery passphrase. Session cache: the agent, described as unnecessary on a machine that already holds a local key and there for machines with no keyring, with its state and socket path. Irreversible, with buttons in red: forget this machine, and rotate the store identity — each stating what it costs, including that forgetting loses access if the recovery passphrase is gone.](assets/screenshot-machine.png)
+![The Machine section. Routine: set this machine up, change the machine password, and change the recovery passphrase, each with a button at the right. Two-factor: the state reads off, and Turn on two-factor says that it asks for a code from an authenticator app on every machine that opens the store, that one code lasts 24 hours on a machine, and that it does not strengthen the encryption because a modified build can skip the check. Session cache: the agent, described as unnecessary on a machine that already holds a local key and there for machines with no keyring, shown running with its remaining time and socket path. The irreversible operations are further down, out of view.](assets/screenshot-machine.png)
 
 The screenshots are captured by `tools/screenshot.sh --all`, which drives the window
 itself rather than relying on anyone clicking through it. It builds its own throwaway
@@ -828,6 +872,7 @@ angou/
 ├── internal/localkey/      this machine's copy of the key
 ├── internal/release/       the bootstrap namespace and version ordering
 ├── internal/agent/         the session cache
+├── internal/twofactor/     authenticator codes, backup codes, and the 24-hour grant
 ├── internal/prompt/        reading a passphrase without echoing or logging it
 ├── internal/buildinfo/     what this binary was built from
 ├── packaging/              desktop file-type rules, icon, magic
@@ -889,10 +934,21 @@ suite asserts what someone thought to assert; the diff asserts everything else.
 - **Once a store is unlocked, anything running as you can use it.** During a session any
   process under your account can ask it to decrypt. This is true of ssh-agent and every
   password manager, and angou does not try to solve it.
+- **Two-factor is a check, not a lock.** angou asks for the code; the encryption does not
+  depend on it. See [Asking for a code from your phone](#asking-for-a-code-from-your-phone).
 - **Do not put the store in this repository, or any repository.** It is ignored here as a
   backstop, not as a plan.
 
 ## Changelog
+
+### 0.7.0
+
+- **angou can ask for a code from Google Authenticator before opening the store.**
+  `angou 2fa enable`, or Two-factor in the GUI's Machine section. One code lasts 24 hours
+  on a machine, and every machine that opens the store asks. Ten backup codes cover a lost
+  phone. Turning it on makes the store refuse any angou older than 0.7.0, so upgrade your
+  other machines first. It is a check angou makes, not part of the encryption; the section
+  on it says what that does and does not stop.
 
 ### 0.6.1
 

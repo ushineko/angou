@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ushineko/angou/internal/buildinfo"
 	"github.com/ushineko/angou/internal/core"
 	"github.com/ushineko/angou/internal/prompt"
 )
@@ -60,13 +59,11 @@ func newBootstrapCmd() *cobra.Command {
 			// Confirm the recovered identity actually opens this store before
 			// committing any local state, so a failure leaves the machine as it
 			// was rather than half-configured.
-			s, err := core.OpenWithExportedIdentity(dir, exported, events())
+			//
+			// It also applies the version floor, here where the store can
+			// actually be read (R5.4.2), and asks for a two-factor code.
+			s, err := core.OpenWithExportedIdentity(dir, exported, cliSecrets{}, events())
 			if err != nil {
-				return err
-			}
-			// The real version floor is applied here, where the store can
-			// actually be read (R5.4.2).
-			if err := core.CheckVersionFloor(s.Meta().VersionFloor, s.Root(), buildinfo.Version); err != nil {
 				return err
 			}
 			fingerprint := s.Fingerprint()

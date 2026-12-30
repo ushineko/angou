@@ -36,6 +36,7 @@ func Doctor(dir string, secrets Secrets, ev Events) Report {
 	doctorKeyBundle(&r, dir)
 	if s, err := OpenQuietly(dir, secrets, ev); err == nil {
 		doctorBootstrapNamespace(&r, dir, s)
+		doctorTwoFactor(&r, s)
 	}
 	doctorLocal(&r, dir)
 	doctorKeyring(&r, dir)
@@ -116,6 +117,35 @@ func doctorBootstrapNamespace(r *Report, dir string, s *store.Store) {
 	r.add(title, Finding{Label: "platform binaries",
 		Value:    fmt.Sprintf("%d across %s", len(artifacts), strings.Join(release.Platforms(bootstrapDir), ", ")),
 		Severity: SeverityGood})
+}
+
+// doctorTwoFactor reports the setting. It runs only where the store could be
+// opened without asking, since the setting is encrypted inside it.
+func doctorTwoFactor(r *Report, s *store.Store) {
+	const title = "Two-factor"
+
+	dir, err := localkey.Dir(s.Root())
+	if err != nil {
+		return
+	}
+	st := twoFactorStatus(s, dir)
+	if !st.On {
+		r.add(title, Finding{Label: "two-factor", Value: "off"})
+		return
+	}
+	r.add(title, Finding{Label: "two-factor", Value: "on", Severity: SeverityGood})
+	if st.Granted {
+		r.add(title, Finding{Label: "this machine", Indent: 1,
+			Value: "asks for a code again after " + st.Expires.Format("2006-01-02 15:04")})
+	} else {
+		r.add(title, Finding{Label: "this machine", Indent: 1, Value: "asks for a code on the next command"})
+	}
+	codes := Finding{Label: "backup codes", Indent: 1, Value: fmt.Sprintf("%d left", st.BackupCodes)}
+	if st.BackupCodes == 0 {
+		codes.Value = "none left — run `angou 2fa codes`, or losing the phone locks you out"
+		codes.Severity = SeverityWarn
+	}
+	r.add(title, codes)
 }
 
 func doctorLocal(r *Report, dir string) {

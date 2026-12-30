@@ -125,6 +125,10 @@ It is transactional (R4.3) — it stages and commits by rename, so an interrupti
 the previous store intact. On a large store it will take a while and will make the sync
 service re-upload everything.
 
+**If two-factor is on, enroll again.** `rekey --identity` keeps the authenticator secret,
+and whoever held the old key could read it. `angou 2fa enable --replace` makes a new one and
+voids the old backup codes.
+
 ## 4. Deal with sync history
 
 **Rotation does not remove the old ciphertext from your sync service.** Dropbox and its
