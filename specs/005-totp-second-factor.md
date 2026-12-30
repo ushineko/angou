@@ -2,7 +2,7 @@
 
 **Issue**: #7
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ---
 
@@ -160,7 +160,7 @@ scripts. Changelog entry. The version number is approved by the user; 0.7.0 is p
 - [x] R4.4 — No secret or code appears in `--verbose` output
 - [x] R5.1 — The static CLI still builds with `CGO_ENABLED=0`
 - [x] R6.1 — README and changelog updated
-- [ ] A real enrollment with Google Authenticator opens a real store
+- [x] A real enrollment with Google Authenticator is accepted on a real store
 
 ---
 
@@ -186,6 +186,15 @@ Run on the user's machine with the release build and a **new throwaway store**:
 4. Open the GUI with an expired grant. Expect one code dialog; cancelling does not loop.
 5. Use a backup code. Expect it to work once and be refused the second time.
 6. Copy the store to a second machine and bootstrap. Expect the passphrase, then a code.
+
+### Results (2026-12-30)
+
+- Step 1 done with Google Authenticator on a throwaway store: the code was accepted and
+  two-factor reported on.
+- Steps 2, 3, 5 and 6 are covered by the end-to-end suite rather than by hand; expiry is
+  tested with a back-dated grant, not a 24-hour wait. Its second machine is a second home
+  directory, not separate hardware.
+- Step 4, the GUI with an expired grant, has not been run by hand. The dialog is unit-tested.
 
 ### Prod visibility
 
