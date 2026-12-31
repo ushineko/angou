@@ -116,6 +116,9 @@ e2e-keyring: build-static ## Run the keyring tests against the real KWallet (INT
 	@echo "afterwards. KWallet may raise an access dialog: this target needs a human at"
 	@echo "the desktop to answer it, and will hang without one. Do not run it in CI."
 	@ANGOU_E2E_BIN=$(CURDIR)/angou$(EXE) go test -race -tags 'e2e e2e_keyring' -count=1 -v ./tests/e2e/...
+	@# No -race: Fyne's test driver runs fyne.Do on the calling goroutine, where the
+	@# real one uses the UI thread, so every background load reports a false race.
+	@go test -tags 'e2e_keyring migrated_fynedo' -count=1 -v -run TestSetThisMachineUp ./internal/gui
 
 .PHONY: e2e-container
 e2e-container: build-all ## Bootstrap test on a bare machine (no angou, no gpg, no Go)

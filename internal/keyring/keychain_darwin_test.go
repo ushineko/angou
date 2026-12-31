@@ -18,6 +18,8 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -79,6 +81,26 @@ func TestKeychainGetMissingIsErrNoEntry(t *testing.T) {
 func TestKeychainRemoveAbsentIsNoError(t *testing.T) {
 	ring := throwawayKeychain(t)
 	require.NoError(t, ring.Remove("never-written-store"))
+}
+
+// TestKeychainRemovesAnotherProgramsEntry covers an upgraded Mac, where every
+// entry was made by an earlier build and so, to macOS, by another program. The
+// security tool stands in for that build. Nothing here reads the item, because
+// reading it would raise a dialog.
+func TestKeychainRemovesAnotherProgramsEntry(t *testing.T) {
+	ring := throwawayKeychain(t)
+	const storeID = "another-programs-store"
+	service := os.Getenv(KeychainServiceEnv)
+	security := func(verb string, args ...string) error {
+		return exec.Command("/usr/bin/security",
+			append([]string{verb, "-s", service, "-a", EntryName(storeID)}, args...)...).Run()
+	}
+	require.NoError(t, security("add-generic-password", "-w", "throwaway"))
+	t.Cleanup(func() { _ = security("delete-generic-password") })
+	require.NoError(t, security("find-generic-password"))
+
+	require.NoError(t, ring.Remove(storeID))
+	require.Error(t, security("find-generic-password"), "the entry must be gone")
 }
 
 // TestBackendNoneForcesNoKeyring covers the cross-platform disable knob and the

@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ushineko/angou/internal/core"
-	"github.com/ushineko/angou/internal/prompt"
 )
 
 func newBootstrapCmd() *cobra.Command {
@@ -44,34 +43,11 @@ func newBootstrapCmd() *cobra.Command {
 					"Pass --force to replace the local key, or --forget to remove it", dir)
 			}
 
-			secret, err := prompt.Passphrase(global.passphraseFD, "Recovery passphrase: ")
+			s, r, err := core.BootstrapWithRecovery(dir, cliSecrets{}, events())
 			if err != nil {
 				return err
 			}
-			defer prompt.Zero(secret)
-
-			exported, err := core.ExportIdentity(dir, secret)
-			if err != nil {
-				return err
-			}
-			defer prompt.Zero(exported)
-
-			// Confirm the recovered identity actually opens this store before
-			// committing any local state, so a failure leaves the machine as it
-			// was rather than half-configured.
-			//
-			// It also applies the version floor, here where the store can
-			// actually be read (R5.4.2), and asks for a two-factor code.
-			s, err := core.OpenWithExportedIdentity(dir, exported, cliSecrets{}, events())
-			if err != nil {
-				return err
-			}
-			fingerprint := s.Fingerprint()
-
-			done, err := setUpMachine(dir, fingerprint, exported, s)
-			if err != nil {
-				return err
-			}
+			done, fingerprint := reportSetUp(r), s.Fingerprint()
 			// Remembered whether or not the local key was stored: bootstrap is
 			// how a machine says which store is its own, and a machine with no
 			// keyring still wants later commands to find it without --store.
@@ -111,13 +87,17 @@ func setUpMachine(dir, fingerprint string, exported []byte, s *core.Session) (bo
 	if err != nil {
 		return false, err
 	}
+	return reportSetUp(r), nil
+}
+
+func reportSetUp(r core.SetUpResult) bool {
 	if !r.UsedKeyring {
 		fmt.Fprintf(os.Stderr, "No keyring is available on this machine, so the identity was not\n"+
 			"re-protected here. The store remains reachable with the recovery passphrase.\n"+
 			"Underlying cause: %v\n", r.Cause)
 	}
 	fmt.Fprintln(os.Stderr, "Round-trip self-test passed.")
-	return r.UsedKeyring, nil
+	return r.UsedKeyring
 }
 
 func forgetLocal(dir string) error {
@@ -130,6 +110,9 @@ func forgetLocal(dir string) error {
 		return nil
 	}
 	fmt.Printf("Removed this machine's local key for %s.\n", dir)
+	if r.EntryKept != "" {
+		fmt.Fprintln(os.Stderr, r.EntryKept)
+	}
 	fmt.Fprintln(os.Stderr, "Commands will ask for the recovery passphrase again until you re-run bootstrap.")
 	return nil
 }

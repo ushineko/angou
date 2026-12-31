@@ -1,4 +1,4 @@
-//go:build e2e && e2e_keyring
+//go:build e2e && e2e_keyring && linux
 
 // These tests drive a live kwalletd6 and therefore touch the wallet the user
 // keeps their real secrets in. They are gated behind their own build tag and run
@@ -73,29 +73,18 @@ func keyringEnvFor(t *testing.T, backend string) *env {
 	return e
 }
 
-// removeTestEntry deletes the run's wallet entry and verifies it is gone. A
-// removal that silently failed would leave an entry in the developer's own
-// wallet, which is the isolation failure R8.5 exists to prevent.
+// removeTestEntry deletes every wallet entry the run made and verifies they are
+// gone. A removal that silently failed would leave an entry in the developer's
+// own wallet, which is the isolation failure R8.5 exists to prevent.
 func removeTestEntry(t *testing.T, e *env) {
 	t.Helper()
-	if !localkey.Exists(e.store) {
-		return
-	}
-	fingerprint, err := localkey.Fingerprint(e.store)
-	if err != nil {
-		return
-	}
-	ring, err := keyring.Open()
-	if err != nil {
-		return
-	}
-	defer func() { _ = ring.Close() }()
-	if err := ring.Remove(fingerprint); err != nil {
-		t.Errorf("could not remove the test keyring entry for %s: %v", fingerprint, err)
-		return
-	}
-	if _, err := ring.Get(fingerprint); !errors.Is(err, keyring.ErrNoEntry) {
-		t.Errorf("the test keyring entry for %s survived cleanup (Get returned %v)", fingerprint, err)
+	for _, fingerprint := range runFingerprints(e) {
+		for _, entry := range walletEntries(t, fingerprint) {
+			removeWalletEntry(t, entry)
+		}
+		if left := walletEntries(t, fingerprint); len(left) > 0 {
+			t.Errorf("test keyring entries survived cleanup: %v", left)
+		}
 	}
 }
 
@@ -168,21 +157,25 @@ func TestUnlockPassphraseIsNeverDisclosed(t *testing.T) {
 	e.initStoreUnbootstrapped()
 	r := e.mustRun("bootstrap")
 
-	fingerprint, err := localkey.Fingerprint(e.store)
+	entry, err := localkey.Entry(e.store)
 	require.NoError(t, err)
 
 	ring, err := keyring.Open()
 	require.NoError(t, err)
 	defer func() { _ = ring.Close() }()
-	secret, err := ring.Get(fingerprint)
+	secret, err := ring.Get(entry)
 	require.NoError(t, err)
 	require.Len(t, secret, localkey.UnlockPassphraseLen)
 
 	// The passphrase is raw random bytes; look for it in every encoding a leak
 	// would plausibly take.
+	verbose := e.mustRunNoPassphrase("ls", "--verbose")
+	doctor := e.mustRunNoPassphrase("doctor", "--verbose")
 	for _, form := range encodings(secret) {
-		require.NotContains(t, r.stdout, form, "the unlock passphrase must not reach stdout")
-		require.NotContains(t, r.stderr, form, "the unlock passphrase must not reach stderr")
+		for _, r := range []result{r, verbose, doctor} {
+			require.NotContains(t, r.stdout, form, "the unlock passphrase must not reach stdout")
+			require.NotContains(t, r.stderr, form, "the unlock passphrase must not reach stderr")
+		}
 		for _, path := range filesUnder(t, e.home) {
 			require.NotContains(t, string(readFile(t, path)), form,
 				"the unlock passphrase must not appear in %s", path)
@@ -202,11 +195,11 @@ func TestMissingKeyringEntryIsExplained(t *testing.T) {
 	e.initStoreUnbootstrapped()
 	e.mustRun("bootstrap")
 
-	fingerprint, err := localkey.Fingerprint(e.store)
+	entry, err := localkey.Entry(e.store)
 	require.NoError(t, err)
 	ring, err := keyring.Open()
 	require.NoError(t, err)
-	require.NoError(t, ring.Remove(fingerprint))
+	require.NoError(t, ring.Remove(entry))
 	require.NoError(t, ring.Close())
 
 	r := e.runNoPassphrase("ls")

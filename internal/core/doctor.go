@@ -200,7 +200,10 @@ func doctorKeyring(r *Report, dir string) {
 	if err != nil {
 		return
 	}
-	secret, err := ring.Get(fingerprint)
+	// Opening the key is the only proof. An entry can be present and hold
+	// another setup's password, and reporting that as healthy sends the user
+	// looking everywhere but here (spec 006 R5.1).
+	err = entryOpensKey(ring, dir)
 	switch {
 	case errors.Is(err, keyring.ErrNoEntry):
 		// The state R2.4 exists to make legible.
@@ -208,14 +211,16 @@ func doctorKeyring(r *Report, dir string) {
 			Value: "MISSING for " + fingerprint, Severity: SeverityBad})
 		r.add(title, Finding{Label: "consequence", Indent: 1, Severity: SeverityBad,
 			Value: "the local key is unopenable and nothing local can recover it; run `angou bootstrap --force`"})
+	case errors.Is(err, localkey.ErrMismatch):
+		r.add(title, Finding{Label: "entry", Indent: 1,
+			Value: "DOES NOT MATCH the local key for " + fingerprint, Severity: SeverityBad})
+		r.add(title, Finding{Label: "consequence", Indent: 1, Severity: SeverityBad,
+			Value: "this machine cannot open the store; run `angou bootstrap --force` with the recovery passphrase"})
 	case err != nil:
 		r.add(title, Finding{Label: "entry", Indent: 1, Value: "error: " + err.Error(), Severity: SeverityBad})
 	default:
-		for i := range secret {
-			secret[i] = 0
-		}
 		r.add(title, Finding{Label: "entry", Indent: 1,
-			Value: "present for " + fingerprint, Severity: SeverityGood})
+			Value: "opens the local key for " + fingerprint, Severity: SeverityGood})
 		r.add(title, Finding{Label: "consequence", Indent: 1, Severity: SeverityGood,
 			Value: "this machine opens the store without the recovery passphrase"})
 	}

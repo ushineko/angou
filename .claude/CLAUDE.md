@@ -121,8 +121,10 @@ capability the other lacks.
   window until it adopted fynedesygn (spec 003): a 48 px banner slot above the status
   bar and an 18 px progress strip inside it. The library floats both, which is what
   the other two programs on it do, and the rule is the same either way.
-- **Every core call from the GUI shows progress.** `u.sh.Busy(what)` puts the library's
-  progress popup up after 300 ms and returns the function that takes it down;
+- **Every core call from the GUI shows progress.** `u.busy(what)` puts the library's
+  progress popup up after 300 ms and returns the function that takes it down. Never call
+  `u.sh.Busy` directly, and put anything that waits for the user up through `ask`: the popup
+  is modal, and covers a question it does not know about.
   `withSession`
   wraps it around every session operation, and a raw `go func()` calling into core
   needs its own. Not only the obviously slow ones: opening a store can mean an Argon2id

@@ -76,30 +76,8 @@ func (s *Session) SetUpMachine(exported []byte) (SetUpResult, error) {
 	}
 	defer func() { _ = ring.Close() }()
 
-	unlockSecret, err := localkey.GenerateUnlockPassphrase()
-	if err != nil {
+	if err := installLocalKey(ring, dir, fingerprint, exported, s.ev); err != nil {
 		return SetUpResult{}, err
-	}
-	defer prompt.Zero(unlockSecret)
-
-	// Keyring first: a local key whose passphrase never reached the keyring is
-	// unopenable, whereas a keyring entry with no local key is merely unused and
-	// is overwritten by the next bootstrap.
-	if err := ring.Set(fingerprint, unlockSecret); err != nil {
-		return SetUpResult{}, err
-	}
-	if err := localkey.Write(dir, fingerprint, exported, unlockSecret); err != nil {
-		return SetUpResult{}, err
-	}
-	// Confirm the machine can now open the store by the keyring route, so a
-	// broken bootstrap is reported by bootstrap rather than by the next command
-	// the user runs (spec 001 R5.9).
-	opened, err := OpenLocal(dir, s.ev)
-	if err != nil {
-		return SetUpResult{}, fmt.Errorf("local key written but its self-test failed: %w", err)
-	}
-	if err := roundTripSelfTest(opened); err != nil {
-		return SetUpResult{}, fmt.Errorf("local key written but its self-test failed: %w", err)
 	}
 	return SetUpResult{UsedKeyring: true}, nil
 }
@@ -156,31 +134,29 @@ func SelfTest(dir string, ev Events) error {
 type ForgetResult struct {
 	// HadKey is false when this machine held no local key to begin with.
 	HadKey bool
+	// EntryKept says why a keyring entry was left behind, for a front end to
+	// show as it stands. Empty when none was.
+	EntryKept string
 }
 
-// ForgetMachine removes this machine's local key and its keyring entry,
-// returning the machine to the recovery passphrase.
+// ForgetMachine removes this machine's local key and the keyring entry that
+// opens it, returning the machine to the recovery passphrase.
+//
+// An entry that does not open the key belongs to another setup of the store, so
+// it stays (spec 006 R4.1).
 func ForgetMachine(dir string) (ForgetResult, error) {
 	dir = ExpandPath(dir)
 	if !localkey.Exists(dir) {
 		return ForgetResult{HadKey: false}, nil
 	}
-	fingerprint, err := localkey.Fingerprint(dir)
+	kept, err := forgetEntry(dir)
 	if err != nil {
-		return ForgetResult{}, err
-	}
-	if ring, err := keyring.Open(); err == nil {
-		defer func() { _ = ring.Close() }()
-		if err := ring.Remove(fingerprint); err != nil {
-			return ForgetResult{}, err
-		}
-	} else if !errors.Is(err, keyring.ErrUnavailable) {
 		return ForgetResult{}, err
 	}
 	if err := localkey.Remove(dir); err != nil {
 		return ForgetResult{}, err
 	}
-	return ForgetResult{HadKey: true}, nil
+	return ForgetResult{HadKey: true, EntryKept: kept}, nil
 }
 
 // ExportIdentity recovers the store identity with the recovery passphrase,
@@ -205,20 +181,41 @@ func OpenWithExportedIdentity(dir string, exported []byte, secrets Secrets, ev E
 	return &Session{st: s, ev: ev, route: RouteRecovery}, nil
 }
 
+// BootstrapWithRecovery sets this machine up from the store's own key bundle,
+// replacing any local key already here.
+//
+// It never touches the existing local key to get in, so it works on a machine
+// whose local key no longer opens. The recovered identity has to open the store,
+// and the version floor and two-factor checks have to pass, before any local
+// state changes.
+func BootstrapWithRecovery(dir string, secrets Secrets, ev Events) (*Session, SetUpResult, error) {
+	dir = ExpandPath(dir)
+	secret, err := secrets.Recovery("Recovery passphrase: ")
+	if err != nil {
+		return nil, SetUpResult{}, err
+	}
+	defer prompt.Zero(secret)
+
+	exported, err := ExportIdentity(dir, secret)
+	if err != nil {
+		return nil, SetUpResult{}, err
+	}
+	defer prompt.Zero(exported)
+
+	s, err := OpenWithExportedIdentity(dir, exported, secrets, ev)
+	if err != nil {
+		return nil, SetUpResult{}, err
+	}
+	r, err := s.SetUpMachine(exported)
+	return s, r, err
+}
+
 // HasLocalKey reports whether this machine holds a local key for the store.
 func HasLocalKey(dir string) bool { return localkey.Exists(ExpandPath(dir)) }
 
 // RotateLocalPassword replaces this machine's unlock passphrase and the local
 // key it protects. The store is untouched and no other machine is affected.
-//
-// The replacement is written to a staging path first, so the wallet entry — the
-// only copy of the passphrase for the key already in place — is not overwritten
-// until its replacement is durable on disk. The remaining window is a single
-// rename; if the process dies inside it, the machine needs
-// `angou bootstrap --force`, which is recoverable with the recovery passphrase.
 func (s *Session) RotateLocalPassword() error {
-	dir := s.st.Root()
-
 	exported, err := s.ExportLocalIdentity()
 	if err != nil {
 		return err
@@ -231,28 +228,7 @@ func (s *Session) RotateLocalPassword() error {
 	}
 	defer func() { _ = ring.Close() }()
 
-	fresh, err := localkey.GenerateUnlockPassphrase()
-	if err != nil {
-		return err
-	}
-	defer prompt.Zero(fresh)
-
-	fingerprint := s.st.Fingerprint()
-	staged, err := localkey.WriteStaged(dir, fingerprint, exported, fresh)
-	if err != nil {
-		return err
-	}
-	if err := ring.Set(fingerprint, fresh); err != nil {
-		_ = localkey.DiscardStaged(staged)
-		return err
-	}
-	if err := localkey.CommitStaged(staged); err != nil {
-		return err
-	}
-	if err := SelfTest(dir, s.ev); err != nil {
-		return fmt.Errorf("rekey --local wrote local state but its self-test failed: %w", err)
-	}
-	return nil
+	return installLocalKey(ring, s.st.Root(), s.st.Fingerprint(), exported, s.ev)
 }
 
 // PruneBinaries removes superseded platform binaries from the bootstrap

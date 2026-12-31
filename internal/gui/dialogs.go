@@ -266,6 +266,46 @@ func (u *ui) openExistingStore(dir string, bootstrap bool) {
 	})
 }
 
+// confirmReplaceLocalKey is "Set this machine up" where the machine already has
+// a local key. The CLI asks for --force there, so this asks too.
+func (u *ui) confirmReplaceLocalKey() {
+	dialogs.ConfirmDestructive(u.sh.Window, "Replace this machine's local key?",
+		"This machine is already set up for the store. Replacing its key asks for the recovery "+
+			"passphrase, and is how to repair a machine that can no longer open the store.\n\n"+
+			"Nothing in the store changes, and no other machine is affected.",
+		"Replace", u.replaceLocalKey)
+}
+
+// replaceLocalKey sets the machine up from the recovery passphrase. It does not
+// go through withSession, which would open the store with the very key that may
+// be broken.
+func (u *ui) replaceLocalKey() {
+	dir := u.storeDir()
+	go func() {
+		done := u.busy("Bootstrap…")
+		defer done()
+		_, r, err := core.BootstrapWithRecovery(dir, guiSecrets{u: u}, u.events())
+		if err != nil {
+			u.report("Bootstrap", err)
+			return
+		}
+		u.reportSetUp(r)
+	}()
+}
+
+// reportSetUp says how setting the machine up went.
+func (u *ui) reportSetUp(r core.SetUpResult) {
+	if !r.UsedKeyring {
+		fyne.Do(func() {
+			u.sh.Flash("No keyring is available on this machine, so the identity was not "+
+				"re-protected here. The store remains reachable with the recovery "+
+				"passphrase. Cause: "+r.Cause.Error(), fd.StatusWarn)
+		})
+		return
+	}
+	u.ok("This machine now opens the store without the recovery passphrase.")
+}
+
 // askPassphrase puts core's passphrase request on screen and sends the answer
 // back down the channel. Called on the UI thread, by guiSecrets.
 //
@@ -429,7 +469,7 @@ func (u *ui) cloneDialog() {
 		widget.NewForm(widget.NewFormItem("Destination", dialogs.WithBrowse(u.sh.Window, to, true))), noBinaries), func() {
 		from := u.storeDir()
 		go func() {
-			done := u.sh.Busy("Copying the store…")
+			done := u.busy("Copying the store…")
 			defer done()
 			n, err := core.CopyStore(from, to.Text, noBinaries.Checked)
 			if err != nil {
@@ -454,7 +494,7 @@ func encodingFor(binary bool) angoucontainer.Encoding {
 // It is not written anywhere angou can reach, and this dialog is the only time
 // it is shown. If it is lost and no machine holds a local key, the store cannot
 // be opened — not by the user and not by us.
-func (u *ui) showRecoveryPassphrase(phrase string, bits float64) {
+func (u *ui) showRecoveryPassphrase(phrase string, bits float64, read chan<- struct{}) {
 	value := widget.NewLabelWithStyle(phrase, fyne.TextAlignCenter, fyne.TextStyle{Monospace: true, Bold: true})
 	value.Wrapping = fyne.TextWrapBreak
 
@@ -466,6 +506,7 @@ func (u *ui) showRecoveryPassphrase(phrase string, bits float64) {
 
 	d := dialog.NewCustom("Your recovery passphrase", "I have written it down",
 		container.NewVBox(value, widget.NewSeparator(), warn), u.sh.Window)
+	d.SetOnClosed(func() { read <- struct{}{} })
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }

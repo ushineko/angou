@@ -173,13 +173,30 @@ func openFromAgent(dir string) (*store.Store, error) {
 	return store.OpenWithExportedIdentity(dir, identity)
 }
 
+// SetUpAgainError reports a local key that nothing on this machine can open. The
+// store is unaffected, and setting the machine up again is the way out. Reason
+// is separate so each front end can name its own way of doing that.
+type SetUpAgainError struct {
+	Dir    string
+	Reason string
+	Err    error
+}
+
+func (e *SetUpAgainError) Error() string {
+	return e.Reason + "\nThe store itself is not affected, but nothing local can recover this " +
+		"machine's key. Have the recovery passphrase ready, and set the machine up again:\n" +
+		"    angou bootstrap --force --store " + e.Dir
+}
+
+func (e *SetUpAgainError) Unwrap() error { return e.Err }
+
 // OpenLocal takes the keyring route. It does not silently fall back to the
 // recovery passphrase on failure: a local key that will not open is a state the
 // user has to know about, and R2.4 requires the tool to say so rather than issue
 // a passphrase prompt the user cannot answer.
 func OpenLocal(dir string, ev Events) (*store.Store, error) {
 	dir = ExpandPath(dir)
-	fingerprint, err := localkey.Fingerprint(dir)
+	entry, err := localkey.Entry(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -195,22 +212,26 @@ func OpenLocal(dir string, ev Events) (*store.Store, error) {
 	}
 	defer func() { _ = ring.Close() }()
 
-	unlockSecret, err := ring.Get(fingerprint)
+	unlockSecret, err := ring.Get(entry)
 	if err != nil {
 		if errors.Is(err, keyring.ErrNoEntry) {
 			// R2.4: the keyring entry is the unlock passphrase's only copy, so
 			// this state is unrecoverable locally. Say that, rather than
 			// prompting for something the user was never told.
-			return nil, fmt.Errorf("the local key for this store is present but its keyring entry is " +
-				"gone, and that entry was the only copy of the passphrase protecting it.\n" +
-				"Nothing local can recover it. Re-run bootstrap against the store:\n" +
-				"    angou bootstrap --force")
+			return nil, &SetUpAgainError{Dir: dir, Err: err,
+				Reason: "The local key for this store is present, but its keyring entry is gone, and " +
+					"that entry was the only copy of the password protecting it."}
 		}
 		return nil, err
 	}
 	defer prompt.Zero(unlockSecret)
 
 	exported, err := localkey.Read(dir, unlockSecret)
+	if errors.Is(err, localkey.ErrMismatch) {
+		return nil, &SetUpAgainError{Dir: dir, Err: err,
+			Reason: "The keyring entry does not open this machine's local key: the password in it " +
+				"belongs to something else."}
+	}
 	if err != nil {
 		return nil, err
 	}
