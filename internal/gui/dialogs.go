@@ -282,7 +282,7 @@ func (u *ui) confirmReplaceLocalKey() {
 func (u *ui) replaceLocalKey() {
 	dir := u.storeDir()
 	go func() {
-		done := u.sh.Busy("Bootstrap…")
+		done := u.busy("Bootstrap…")
 		defer done()
 		_, r, err := core.BootstrapWithRecovery(dir, guiSecrets{u: u}, u.events())
 		if err != nil {
@@ -469,7 +469,7 @@ func (u *ui) cloneDialog() {
 		widget.NewForm(widget.NewFormItem("Destination", dialogs.WithBrowse(u.sh.Window, to, true))), noBinaries), func() {
 		from := u.storeDir()
 		go func() {
-			done := u.sh.Busy("Copying the store…")
+			done := u.busy("Copying the store…")
 			defer done()
 			n, err := core.CopyStore(from, to.Text, noBinaries.Checked)
 			if err != nil {
@@ -494,7 +494,7 @@ func encodingFor(binary bool) angoucontainer.Encoding {
 // It is not written anywhere angou can reach, and this dialog is the only time
 // it is shown. If it is lost and no machine holds a local key, the store cannot
 // be opened — not by the user and not by us.
-func (u *ui) showRecoveryPassphrase(phrase string, bits float64) {
+func (u *ui) showRecoveryPassphrase(phrase string, bits float64, read chan<- struct{}) {
 	value := widget.NewLabelWithStyle(phrase, fyne.TextAlignCenter, fyne.TextStyle{Monospace: true, Bold: true})
 	value.Wrapping = fyne.TextWrapBreak
 
@@ -506,6 +506,7 @@ func (u *ui) showRecoveryPassphrase(phrase string, bits float64) {
 
 	d := dialog.NewCustom("Your recovery passphrase", "I have written it down",
 		container.NewVBox(value, widget.NewSeparator(), warn), u.sh.Window)
+	d.SetOnClosed(func() { read <- struct{}{} })
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }

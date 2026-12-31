@@ -124,6 +124,14 @@ recovery passphrase, and for a two-factor code where the store requires one, as 
 
 **R6.3** Every rule in R1 to R5 lives in `internal/core` or below, so both front ends get it.
 
+**R6.4** Progress is never up while the window waits for the user. The progress popup is
+modal: one that appears after a question covers it, and closing one closes every dialog above
+it. This affected every passphrase and code the window asks for, not only the repair. Found on
+2026-12-31 on a Mac.
+
+**R6.5** Where the local key cannot be opened, the window's error names its own button rather
+than a command.
+
 ### R7 — Documentation and release
 
 **R7.1** The README's two mentions of `angou/unlock-<fingerprint>` differ in kind: the
@@ -158,6 +166,8 @@ Criteria marked (K) run the real binary against a real keyring, not a mock.
       that command repairs it
 - [x] R6.1, R6.2 — The GUI repairs a machine with a mismatched entry, and confirms before
       replacing a working key
+- [x] R6.4 — No progress is up while a question is, for concurrent operations and questions
+- [x] R6.5 — The window's error for a broken local key names Bootstrap and no command
 - [x] No password or key appears in `--verbose` or `doctor` output
 - [x] The keyring test cleanup removes every entry its run created, in both name formats
 - [x] The existing keyring, two-factor and parity tests pass
@@ -207,8 +217,11 @@ session of each machine.
 - Windows: steps 1 to 4 pass, and so does repairing the fault from issue #9 on the command
   line. The GUI part of step 5 was not run.
 - macOS: steps 1 to 3 pass. Step 4 moved the key but left the old entry, which led to R4.3.
-  The fix passes a test against the real Keychain that fails without it. Steps 4 and 5 have
-  **not** been repeated with the fixed build.
+  With the fix, `rekey --local`, `bootstrap --forget` and the command-line
+  repair all pass on a setup made by 0.7.0. The GUI repair could not be done, because progress
+  covered the passphrase box (R6.4). It has **not** been repeated on macOS with that fix.
+- Linux: the GUI repair was driven through the real window on a virtual display. The build
+  without R6.4 shows the covered box; the build with it completes the repair.
 
 ### Prod visibility
 
@@ -222,10 +235,9 @@ Not applicable: a local tool with no telemetry.
   unaffected.
 - **Older angou on the same machine.** A 0.7.0 binary run with another data folder can still
   overwrite an old-style entry and break a version 1 setup.
-- **Password prompts on an upgraded Mac.** Reading an entry another build made raises two
-  login password prompts, and offered no "Always Allow" when tested. An upgraded Mac
-  therefore asks on every command until `rekey --local` or `bootstrap --force` replaces the
-  entry with one the new build made. This predates the change.
+- **Password prompts on an upgraded Mac.** Reading an entry another build made raises a
+  login password prompt. "Always Allow" is remembered, across commands. "Allow" is not, and
+  raises two prompts on every read. This predates the change.
 - **Copied key files.** Copying `identity.local` to another data folder copies its ID, so
   both share one entry and forgetting one breaks the other. This is documented, not prevented.
 - **Unused entries.** Deleting a data folder by hand leaves its entry behind. The `Keyring`
@@ -243,7 +255,6 @@ Not applicable: a local tool with no telemetry.
   overwrite the only copy of the old one.
 - Move version 1 setups automatically on open: rejected because it makes reading a store
   rewrite key state, for a setup that already works.
-- Sign the macOS builds with one self-signed certificate: with two throwaway builds this cut
-  the two prompts to one, which offers "Always Allow". Not adopted here. It needs a key kept
-  on the build Mac, it does not remove the prompt, and whether macOS remembers the answer was
-  not tested.
+- Sign the macOS builds with one self-signed certificate: with two throwaway builds this did
+  not remove the prompt after an upgrade. "Always Allow" already reduces it to one, without a
+  key to keep.

@@ -19,30 +19,6 @@ import (
 	"github.com/ushineko/angou/internal/localkey"
 )
 
-// findIn returns the first object in a tree, popups included, that match picks.
-func findIn[T fyne.CanvasObject](root fyne.CanvasObject, match func(T) bool) (T, bool) {
-	var none T
-	if root == nil || !root.Visible() {
-		return none, false
-	}
-	if o, ok := root.(T); ok && match(o) {
-		return o, true
-	}
-	var children []fyne.CanvasObject
-	switch o := root.(type) {
-	case *fyne.Container:
-		children = o.Objects
-	case fyne.Widget:
-		children = test.WidgetRenderer(o).Objects()
-	}
-	for _, c := range children {
-		if o, ok := findIn(c, match); ok {
-			return o, true
-		}
-	}
-	return none, false
-}
-
 // TestSetThisMachineUpRepairsABrokenLocalKey drives the button, against the real
 // keyring and a store of its own (spec 006 R6).
 func TestSetThisMachineUpRepairsABrokenLocalKey(t *testing.T) {

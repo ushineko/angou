@@ -73,8 +73,11 @@ type ui struct {
 	// store load forever, raising a fresh passphrase dialog every time round.
 	// "Loaded and empty" and "not loaded" are different states and need to be
 	// stored as such.
-	entries    []StoreEntry
-	entriesOK  bool
+	entries   []StoreEntry
+	entriesOK bool
+	// opening is set while the listing loads. The section rebuilds itself when
+	// progress starts or stops, and must not open the store again each time.
+	opening    bool
 	doctor     []DoctorGroup
 	doctorOK   bool
 	releases   []ReleaseEntry
@@ -86,6 +89,8 @@ type ui struct {
 	candidates []ScanCandidate
 	scanning   bool
 	scanRoot   string
+
+	work busyWork
 }
 
 // sectionTitles is the navigation in order.

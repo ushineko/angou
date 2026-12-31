@@ -124,10 +124,10 @@ implement, so this should work on most desktops rather than only on KDE.
 `ANGOU_KEYRING=kwallet` pins the older KDE-specific API if you would rather use it. On
 macOS it uses the login Keychain; there is nothing to choose and nothing to install.
 
-On a Mac, macOS counts each build of angou as a different program. After an upgrade it asks
-for your login password, twice, whenever angou reads the entry the old build made. Run
-`angou rekey --local` once after upgrading: angou then makes a new entry, and the prompts
-stop. That run asks a few times itself.
+On a Mac, macOS counts each build of angou, and the window and the command line, as
+different programs. When one reads an entry another made, such as after an upgrade, macOS
+asks for your login password. Choose **Always Allow** and it asks once for each program.
+Choose Allow and it asks every time.
 
 On Windows it uses the Credential Manager: a generic credential named
 `angou/unlock-<fingerprint>-<id>` in your own vault, kept on this machine rather than roamed
@@ -970,11 +970,14 @@ suite asserts what someone thought to assert; the diff asserts everything else.
   entry as present, and the machine as working, when the password in it was the wrong one.
 - **On a Mac, angou can remove a keyring entry an earlier build made.** macOS counts each
   build as a different program and refused, so after an upgrade `angou bootstrap --forget`
-  stopped with an error. If your Mac asks for your login password on every command after an
-  upgrade, run `angou rekey --local` once.
+  stopped with an error.
+- **The window no longer covers its own questions.** Its progress popup came up over the box
+  for a recovery passphrase or an authenticator code, so nothing could be typed into it. The
+  popup also took down any dialog opened above it, which could be the backup codes or a new
+  recovery passphrase. It now comes down while the window is waiting for you.
 - **The GUI can repair a machine whose local key no longer opens.** "Set this machine up"
   asked that same key to open the store first, so it failed. It now asks for the recovery
-  passphrase, and asks before replacing a key, as the CLI does.
+  passphrase, and asks before replacing a key, as the CLI does. The error names the button.
 
 ### 0.7.0
 

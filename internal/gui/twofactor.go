@@ -30,7 +30,7 @@ func (u *ui) loadTwoFactor() {
 	}
 	u.twoFactor.Loaded = true
 	go func() {
-		done := u.sh.Busy("Checking two-factor…")
+		done := u.busy("Checking two-factor…")
 		defer done()
 		state := TwoFactorState{Loaded: true}
 		if t, err := core.OpenTwoFactor(dir, core.NoSecrets{}, core.Events{}); err == nil {
@@ -51,7 +51,7 @@ func (u *ui) withTwoFactor(what string, fn func(*core.TwoFactor) error) {
 		return
 	}
 	go func() {
-		done := u.sh.Busy(what + "…")
+		done := u.busy(what + "…")
 		defer done()
 		t, err := core.OpenTwoFactor(dir, guiSecrets{u: u}, u.events())
 		if err == nil {
@@ -66,9 +66,7 @@ func (u *ui) withTwoFactor(what string, fn func(*core.TwoFactor) error) {
 func (u *ui) enrollPhone(replace bool) {
 	u.withTwoFactor("Turn on two-factor", func(t *core.TwoFactor) error {
 		codes, err := t.Enable(replace, func(e core.Enrollment, previous error) ([]byte, error) {
-			answer := make(chan []byte, 1)
-			fyne.Do(func() { u.askEnrollment(e, previous, answer) })
-			code := <-answer
+			code := ask(u, func(answer chan<- []byte) { u.askEnrollment(e, previous, answer) })
 			if code == nil {
 				return nil, core.ErrDeclined
 			}
@@ -77,7 +75,7 @@ func (u *ui) enrollPhone(replace bool) {
 		// Shown even beside an error: if the enrollment was saved, these are the
 		// only copy.
 		if len(codes) > 0 {
-			fyne.Do(func() { u.showBackupCodes(codes) })
+			ask(u, func(read chan<- struct{}) { u.showBackupCodes(codes, read) })
 		}
 		if err != nil {
 			return err
@@ -145,7 +143,7 @@ func (u *ui) buildTwoFactorBlock() fyne.CanvasObject {
 					if err != nil {
 						return err
 					}
-					fyne.Do(func() { u.showBackupCodes(codes) })
+					ask(u, func(read chan<- struct{}) { u.showBackupCodes(codes, read) })
 					u.ok("Replaced the backup codes. The old ones no longer work.")
 					return nil
 				})
@@ -244,8 +242,9 @@ func (u *ui) askEntry(title string, body fyne.CanvasObject, entry *widget.Entry,
 	u.sh.Window.Canvas().Focus(entry)
 }
 
-// showBackupCodes displays a set of codes exactly once.
-func (u *ui) showBackupCodes(codes []string) {
+// showBackupCodes displays a set of codes exactly once, and reports when the
+// dialog closes.
+func (u *ui) showBackupCodes(codes []string, read chan<- struct{}) {
 	list := widget.NewLabel(strings.Join(codes, "\n"))
 	list.TextStyle = fyne.TextStyle{Monospace: true}
 	list.Alignment = fyne.TextAlignCenter
@@ -259,7 +258,10 @@ func (u *ui) showBackupCodes(codes []string) {
 
 	d := dialog.NewCustom("Your backup codes", "I have written them down",
 		container.NewVBox(list, widget.NewSeparator(), warn), u.sh.Window)
-	d.SetOnClosed(func() { list.SetText("") })
+	d.SetOnClosed(func() {
+		list.SetText("")
+		read <- struct{}{}
+	})
 	d.Resize(fyne.NewSize(480, 440))
 	d.Show()
 }

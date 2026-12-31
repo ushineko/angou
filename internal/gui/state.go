@@ -103,9 +103,7 @@ func (u *ui) setStoreDir(dir string) {
 type guiSecrets struct{ u *ui }
 
 func (g guiSecrets) Recovery(prompt string) ([]byte, error) {
-	answer := make(chan []byte, 1)
-	fyne.Do(func() { g.u.askPassphrase(prompt, answer) })
-	secret := <-answer
+	secret := ask(g.u, func(answer chan<- []byte) { g.u.askPassphrase(prompt, answer) })
 	if secret == nil {
 		return nil, core.ErrNoSecret
 	}
@@ -114,9 +112,7 @@ func (g guiSecrets) Recovery(prompt string) ([]byte, error) {
 
 // Code asks for an authenticator code. Like Recovery, it keeps no copy.
 func (g guiSecrets) Code(prompt string) ([]byte, error) {
-	answer := make(chan []byte, 1)
-	fyne.Do(func() { g.u.askCode(prompt, answer) })
-	code := <-answer
+	code := ask(g.u, func(answer chan<- []byte) { g.u.askCode(prompt, answer) })
 	if code == nil {
 		return nil, core.ErrNoSecret
 	}
@@ -127,9 +123,7 @@ func (g guiSecrets) Code(prompt string) ([]byte, error) {
 type guiDecider struct{ u *ui }
 
 func (g guiDecider) Ask(d core.Decision) bool {
-	answer := make(chan bool, 1)
-	fyne.Do(func() { g.u.askDecision(d, answer) })
-	return <-answer
+	return ask(g.u, func(answer chan<- bool) { g.u.askDecision(d, answer) })
 }
 
 // events routes core's reporting into the window: verbose logging is dropped
@@ -155,14 +149,22 @@ func (u *ui) events() core.Events {
 // something a window should do quietly. Where that cost is real, the answer is
 // to start an agent, not to make this window a worse one.
 func (u *ui) withSession(what string, fn func(*core.Session) error) {
+	u.withSessionThen(what, fn, func() {})
+}
+
+// withSessionThen also runs after on the UI thread, however it went, before the
+// progress comes down and the section rebuilds.
+func (u *ui) withSessionThen(what string, fn func(*core.Session) error, after func()) {
 	dir := u.storeDir()
 	if dir == "" {
 		u.sh.Flash("No store is configured. Set $"+StoreEnv+" or run the first-run setup.", fd.StatusBad)
+		after()
 		return
 	}
 	go func() {
-		done := u.sh.Busy(what + "…")
+		done := u.busy(what + "…")
 		defer done()
+		defer fyne.Do(after)
 
 		s, err := core.Open(dir, guiSecrets{u: u}, u.events())
 		if err != nil {
@@ -191,7 +193,17 @@ func (u *ui) report(what string, err error) {
 	if errors.Is(err, core.ErrNoSecret) || errors.Is(err, core.ErrDeclined) {
 		return // the user answered no; that is not a failure to report
 	}
-	fyne.Do(func() { u.sh.Flash(what+": "+err.Error(), fd.StatusBad) })
+	fyne.Do(func() { u.sh.Flash(what+": "+reportText(err), fd.StatusBad) })
+}
+
+// reportText is an error as this window words it. Where core names a command,
+// the window has a button instead.
+func reportText(err error) string {
+	if again, ok := errors.AsType[*core.SetUpAgainError](err); ok {
+		return again.Reason + " The store itself is not affected. In Machine, use Bootstrap under " +
+			"\"Set this machine up\". It asks for the recovery passphrase."
+	}
+	return err.Error()
 }
 
 // ok reports a completed operation, and treats what is on screen as stale.
@@ -230,7 +242,11 @@ func (u *ui) opensWithoutAsking() bool {
 
 // loadEntries fills the store listing.
 func (u *ui) loadEntries() {
-	u.withSession("Open the store", func(s *core.Session) error {
+	if u.opening {
+		return
+	}
+	u.opening = true
+	u.withSessionThen("Open the store", func(s *core.Session) error {
 		entries := make([]StoreEntry, 0, len(s.List()))
 		for _, e := range s.List() {
 			entries = append(entries, entryFrom(s, e))
@@ -248,7 +264,7 @@ func (u *ui) loadEntries() {
 			u.sh.Rebuild()
 		})
 		return nil
-	})
+	}, func() { u.opening = false })
 }
 
 // loadDoctor fills the diagnostic report.
@@ -263,7 +279,7 @@ func (u *ui) loadDoctor() {
 		return
 	}
 	go func() {
-		done := u.sh.Busy("Inspecting this machine…")
+		done := u.busy("Inspecting this machine…")
 		defer done()
 		r := core.Doctor(dir, core.NoSecrets{}, core.Events{})
 		groups := make([]DoctorGroup, 0, len(r.Sections))
@@ -292,7 +308,7 @@ func (u *ui) loadAgent() {
 		return
 	}
 	go func() {
-		done := u.sh.Busy("Checking for an agent session…")
+		done := u.busy("Checking for an agent session…")
 		defer done()
 		st, err := core.AgentState(dir)
 		if err != nil {
@@ -420,7 +436,7 @@ func (u *ui) createStore(dir string, generate, bootstrap bool) {
 		// Slow in a way that needs saying: creating a store derives a key with
 		// Argon2id and generates a keypair, and a window that looks frozen
 		// invites a second click on a button that must not run twice.
-		done := u.sh.Busy("Creating the store…")
+		done := u.busy("Creating the store…")
 		defer done()
 
 		var (
@@ -458,7 +474,7 @@ func (u *ui) createStore(dir string, generate, bootstrap bool) {
 		}
 		if generated {
 			shown := string(secret)
-			fyne.Do(func() { u.showRecoveryPassphrase(shown, bits) })
+			ask(u, func(read chan<- struct{}) { u.showRecoveryPassphrase(shown, bits, read) })
 		}
 
 		if !bootstrap {
@@ -490,7 +506,7 @@ func (u *ui) startScan(root string) {
 	u.scanning = true
 	u.sh.Refresh()
 	go func() {
-		done := u.sh.Busy("Scanning for credentials…")
+		done := u.busy("Scanning for credentials…")
 		defer func() {
 			done()
 			fyne.Do(func() {

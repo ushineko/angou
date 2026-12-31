@@ -421,7 +421,7 @@ func (u *ui) buildDoctor() fyne.CanvasObject {
 		go func() {
 			// This one reads every blob in the store, so it is slow in
 			// proportion to how much is in it.
-			done := u.sh.Busy("Checking the superseded key…")
+			done := u.busy("Checking the superseded key…")
 			defer done()
 			opened, err := core.AssertOldKeyDead(dir, fingerprint, guiSecrets{u: u})
 			if err != nil {
@@ -520,7 +520,7 @@ func (u *ui) buildMachine() fyne.CanvasObject {
 					"Forget", func() {
 						dir := u.storeDir()
 						go func() {
-							done := u.sh.Busy("Removing the local key…")
+							done := u.busy("Removing the local key…")
 							defer done()
 							r, err := core.ForgetMachine(dir)
 							if err != nil {
@@ -725,7 +725,7 @@ func (u *ui) buildRelease() fyne.CanvasObject {
 				dialogs.Prompt(u.sh.Window, "Generate a release-signing key", "Generate",
 					container.NewVBox(path, warn), func() {
 						go func() {
-							done := u.sh.Busy("Generating a signing key…")
+							done := u.busy("Generating a signing key…")
 							defer done()
 							if err := core.GenerateSigningKey(path.Text); err != nil {
 								u.report("Generate signing key", err)
@@ -782,7 +782,7 @@ func (u *ui) buildAgentBlock() fyne.CanvasObject {
 	stop := widget.NewButton("Stop the session", func() {
 		dir := u.storeDir()
 		go func() {
-			done := u.sh.Busy("Stopping the agent…")
+			done := u.busy("Stopping the agent…")
 			defer done()
 			stopped, err := core.StopAgent(dir)
 			if err != nil {
