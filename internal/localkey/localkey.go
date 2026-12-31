@@ -39,9 +39,22 @@ var (
 	ErrNoLocalKey = errors.New("no local key for this store")
 	// ErrCorrupt reports local state that exists but cannot be used.
 	ErrCorrupt = errors.New("local key state is unusable")
+	// ErrMismatch reports a password that does not open the local key, which
+	// means the keyring entry holds another setup's password.
+	ErrMismatch = errors.New("the keyring entry does not open the local key")
 )
 
-const fileVersion = 1
+// Version 1 files carry no entry ID, and their password is in an entry named
+// after the store alone. Every setup of that store on the machine shared the
+// entry, so setting up a second one broke the first (spec 006). They are still
+// read, and never written.
+const (
+	legacyVersion = 1
+	fileVersion   = 2
+)
+
+// entryIDLen is the size of an entry ID in bytes, before hex encoding.
+const entryIDLen = 8
 
 // file is the on-disk local key.
 type file struct {
@@ -51,7 +64,28 @@ type file struct {
 	// directory, not something that travels with the store, so it carries none
 	// of the correlation risk R1.3 keeps out of a blob header.
 	Fingerprint string `json:"fingerprint"`
-	Payload     []byte `json:"payload"`
+	// Entry is the ID of the keyring entry holding this file's password. It is
+	// a name, not a secret.
+	Entry   string `json:"entry,omitempty"`
+	Payload []byte `json:"payload"`
+}
+
+// NewEntryID draws the ID that gives a local key a keyring entry of its own.
+func NewEntryID() (string, error) {
+	id := make([]byte, entryIDLen)
+	if _, err := rand.Read(id); err != nil {
+		return "", fmt.Errorf("generate keyring entry ID: %w", err)
+	}
+	return hex.EncodeToString(id), nil
+}
+
+// EntryKey is what the keyring files a local key's password under. An empty ID
+// is a version 1 key.
+func EntryKey(fingerprint, id string) string {
+	if id == "" {
+		return fingerprint
+	}
+	return fingerprint + "-" + id
 }
 
 // GenerateUnlockPassphrase draws a fresh unlock passphrase.
@@ -111,8 +145,7 @@ func Exists(storeDir string) bool {
 	return err == nil
 }
 
-// Fingerprint returns the identity fingerprint recorded alongside the local copy,
-// which is what selects the keyring entry.
+// Fingerprint returns the identity fingerprint recorded alongside the local copy.
 func Fingerprint(storeDir string) (string, error) {
 	f, err := load(storeDir)
 	if err != nil {
@@ -121,20 +154,20 @@ func Fingerprint(storeDir string) (string, error) {
 	return f.Fingerprint, nil
 }
 
-// Write stores the identity wrapped under the unlock passphrase. The local tree
-// is 0700 throughout: it is key material (R2.6).
-func Write(storeDir, fingerprint string, identity, unlock []byte) error {
-	staged, err := WriteStaged(storeDir, fingerprint, identity, unlock)
+// Entry returns the keyring key the local copy's password is filed under.
+func Entry(storeDir string) (string, error) {
+	f, err := load(storeDir)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return CommitStaged(staged)
+	return EntryKey(f.Fingerprint, f.Entry), nil
 }
 
 // WriteStaged writes the wrapped identity to a temporary path beside its final
-// one and returns that path, so a caller can make the keyring entry and the
-// local key change over as close to together as a plain filesystem allows.
-func WriteStaged(storeDir, fingerprint string, identity, unlock []byte) (string, error) {
+// one and returns that path, so a caller can check that it opens before it
+// replaces a key that works. The local tree is 0700 throughout: it is key
+// material (R2.6).
+func WriteStaged(storeDir, fingerprint, entryID string, identity, unlock []byte) (string, error) {
 	dir, err := Dir(storeDir)
 	if err != nil {
 		return "", err
@@ -149,6 +182,7 @@ func WriteStaged(storeDir, fingerprint string, identity, unlock []byte) (string,
 	raw, err := json.MarshalIndent(file{
 		Version:     fileVersion,
 		Fingerprint: fingerprint,
+		Entry:       entryID,
 		Payload:     payload,
 	}, "", "  ")
 	if err != nil {
@@ -184,9 +218,22 @@ func Read(storeDir string, unlock []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return f.unwrap(unlock)
+}
+
+// ReadStaged unwraps a staged local key that has not been committed yet.
+func ReadStaged(staged string, unlock []byte) ([]byte, error) {
+	f, err := loadFile(staged)
+	if err != nil {
+		return nil, err
+	}
+	return f.unwrap(unlock)
+}
+
+func (f file) unwrap(unlock []byte) ([]byte, error) {
 	identity, err := open(unlock, f.Payload)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the keyring entry does not open the local key", ErrCorrupt)
+		return nil, ErrMismatch
 	}
 	return identity, nil
 }
@@ -205,11 +252,15 @@ func Remove(storeDir string) error {
 }
 
 func load(storeDir string) (file, error) {
-	var f file
 	p, err := path(storeDir)
 	if err != nil {
-		return f, err
+		return file{}, err
 	}
+	return loadFile(p)
+}
+
+func loadFile(p string) (file, error) {
+	var f file
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -220,7 +271,15 @@ func load(storeDir string) (file, error) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return f, fmt.Errorf("%w: %w", ErrCorrupt, err)
 	}
-	if f.Version != fileVersion {
+	switch f.Version {
+	case legacyVersion:
+		// Whatever the file claims, a version 1 key has no entry of its own.
+		f.Entry = ""
+	case fileVersion:
+		if id, err := hex.DecodeString(f.Entry); err != nil || len(id) != entryIDLen {
+			return f, fmt.Errorf("%w: it names no valid keyring entry", ErrCorrupt)
+		}
+	default:
 		return f, fmt.Errorf("%w: unsupported version %d", ErrCorrupt, f.Version)
 	}
 	return f, nil

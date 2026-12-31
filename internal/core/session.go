@@ -179,7 +179,7 @@ func openFromAgent(dir string) (*store.Store, error) {
 // a passphrase prompt the user cannot answer.
 func OpenLocal(dir string, ev Events) (*store.Store, error) {
 	dir = ExpandPath(dir)
-	fingerprint, err := localkey.Fingerprint(dir)
+	entry, err := localkey.Entry(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -195,22 +195,28 @@ func OpenLocal(dir string, ev Events) (*store.Store, error) {
 	}
 	defer func() { _ = ring.Close() }()
 
-	unlockSecret, err := ring.Get(fingerprint)
+	unlockSecret, err := ring.Get(entry)
 	if err != nil {
 		if errors.Is(err, keyring.ErrNoEntry) {
 			// R2.4: the keyring entry is the unlock passphrase's only copy, so
 			// this state is unrecoverable locally. Say that, rather than
 			// prompting for something the user was never told.
-			return nil, fmt.Errorf("the local key for this store is present but its keyring entry is " +
-				"gone, and that entry was the only copy of the passphrase protecting it.\n" +
-				"Nothing local can recover it. Re-run bootstrap against the store:\n" +
-				"    angou bootstrap --force")
+			return nil, fmt.Errorf("the local key for this store is present but its keyring entry is "+
+				"gone, and that entry was the only copy of the passphrase protecting it.\n"+
+				"Nothing local can recover it. Re-run bootstrap against the store:\n"+
+				"    angou bootstrap --force --store %s", dir)
 		}
 		return nil, err
 	}
 	defer prompt.Zero(unlockSecret)
 
 	exported, err := localkey.Read(dir, unlockSecret)
+	if errors.Is(err, localkey.ErrMismatch) {
+		return nil, fmt.Errorf("%w: the password in the keyring belongs to something else.\n"+
+			"The store itself is not affected, but nothing local can recover this machine's key. "+
+			"Set the machine up again with the recovery passphrase:\n"+
+			"    angou bootstrap --force --store %s", err, dir)
+	}
 	if err != nil {
 		return nil, err
 	}

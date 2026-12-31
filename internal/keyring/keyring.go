@@ -30,9 +30,10 @@ var (
 
 // Keyring is a platform secret store.
 type Keyring interface {
-	// Get returns the unlock passphrase for a store, or ErrNoEntry.
+	// Get returns the unlock passphrase filed under a key, or ErrNoEntry. The
+	// key is localkey.EntryKey's, and so particular to one local key.
 	Get(storeID string) ([]byte, error)
-	// Set writes the unlock passphrase for a store, replacing any existing one.
+	// Set files an unlock passphrase under a key, replacing any existing one.
 	Set(storeID string, secret []byte) error
 	// Remove deletes the entry. Removing an absent entry is not an error.
 	Remove(storeID string) error
@@ -90,6 +91,7 @@ const (
 	BackendKWallet = "kwallet"
 )
 
-// EntryName builds the per-store entry key. A machine may hold several stores,
-// so the identity fingerprint rather than a fixed name selects the entry.
+// EntryName builds the name an entry is stored under. A machine may hold several
+// stores, and several setups of one store, so the name carries both the identity
+// fingerprint and the local key's own ID (spec 006 R1.1).
 func EntryName(storeID string) string { return "unlock-" + storeID }

@@ -2,7 +2,7 @@
 
 **Issue**: #9
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 ---
 
@@ -57,6 +57,10 @@ and uses the old name, `unlock-<fingerprint>`.
 
 **R1.4** The `Keyring` interface and the four backends keep their behaviour. The composed
 name is passed where the fingerprint is passed today.
+
+**R1.5** On Linux, each open keyring has a D-Bus connection of its own. All of them shared
+one, so closing any handle cut off the others. The sequence in R3.1 holds one open while the
+self-test opens and closes another, and the GUI can run operations side by side.
 
 ### R2 — Existing setups
 
@@ -129,29 +133,29 @@ on deleting the entry covers the mismatch case.
 
 Criteria marked (K) run the real binary against a real keyring, not a mock.
 
-- [ ] R1 — (K) Bootstrapping one store with two data folders leaves both opening it
-- [ ] R1 — (K) Two copies of a store in different folders on one machine both open
-- [ ] R1.2 — A version 2 file with a missing or malformed ID is refused with a clear error
-- [ ] R2.1 — (K) A setup made by a 0.7.0 binary opens with the new one, and its key file is
+- [x] R1 — (K) Bootstrapping one store with two data folders leaves both opening it
+- [x] R1 — (K) Two copies of a store in different folders on one machine both open
+- [x] R1.2 — A version 2 file with a missing or malformed ID is refused with a clear error
+- [x] R2.1 — (K) A setup made by a 0.7.0 binary opens with the new one, and its key file is
       unchanged afterwards
-- [ ] R2.2 — (K) `bootstrap --force` and `rekey --local` each move that setup to version 2
+- [x] R2.2 — (K) `bootstrap --force` and `rekey --local` each move that setup to version 2
       and remove its old entry
-- [ ] R2.3 — (K) A new bootstrap in a second data folder leaves a 0.7.0 setup working
-- [ ] R3.2 — (K) A bootstrap that fails before the changeover leaves the previous setup
+- [x] R2.3 — (K) A new bootstrap in a second data folder leaves a 0.7.0 setup working
+- [x] R3.2 — (K) A bootstrap that fails before the changeover leaves the previous setup
       opening the store, with no staged file or new entry left
-- [ ] R4 — (K) `--forget` in one setup leaves the other working and removes its own entry
-- [ ] R4.1 — (K) `--forget` on a version 1 setup whose entry was overwritten leaves that
+- [x] R4 — (K) `--forget` in one setup leaves the other working and removes its own entry
+- [x] R4.1 — (K) `--forget` on a version 1 setup whose entry was overwritten leaves that
       entry and says so
-- [ ] R5.1 — (K) `doctor` reports a mismatched entry and does not claim the machine opens
+- [x] R5.1 — (K) `doctor` reports a mismatched entry and does not claim the machine opens
       the store
-- [ ] R5.2 — (K) A mismatched entry produces an error naming the repair command, and running
+- [x] R5.2 — (K) A mismatched entry produces an error naming the repair command, and running
       that command repairs it
-- [ ] R6.1, R6.2 — The GUI repairs a machine with a mismatched entry, and confirms before
+- [x] R6.1, R6.2 — The GUI repairs a machine with a mismatched entry, and confirms before
       replacing a working key
-- [ ] No password or key appears in `--verbose` or `doctor` output
-- [ ] The keyring test cleanup removes every entry its run created, in both name formats
-- [ ] The existing keyring, two-factor and parity tests pass
-- [ ] R7 — README and changelog updated
+- [x] No password or key appears in `--verbose` or `doctor` output
+- [x] The keyring test cleanup removes every entry its run created, in both name formats
+- [x] The existing keyring, two-factor and parity tests pass
+- [x] R7 — README and changelog updated
 
 ---
 
@@ -182,6 +186,13 @@ and Windows need a desktop session, because their keyrings do not answer over ss
    keyring viewer. (R2.2)
 5. Overwrite a throwaway entry by hand. Expect `doctor` and `ls` to report it and name the
    repair, and the GUI's "Set this machine up" to repair it. (R5, R6)
+
+### Results (2026-12-30)
+
+- Linux: steps 1 to 5 are covered by the end-to-end suite against the real wallet, with a
+  binary built from the `v0.7.0` tag for the older setups. The GUI repair is driven through
+  its buttons in a headless window. None of it was repeated by hand.
+- macOS and Windows: **not run.** Both need someone at the desktop.
 
 ### Prod visibility
 

@@ -11,7 +11,7 @@ with passwords in them.
 *Nothing about your keys or your data lives in this repository. The store stays where you
 put it.*
 
-**Version**: 0.7.0
+**Version**: 0.7.1
 
 > The specs are the design of record, including the alternatives that were rejected and
 > why: [`specs/001`](specs/001-angou-format-keying-and-store.md) for the format, key
@@ -125,7 +125,7 @@ implement, so this should work on most desktops rather than only on KDE.
 macOS it uses the login Keychain; there is nothing to choose and nothing to install.
 
 On Windows it uses the Credential Manager: a generic credential named
-`angou/unlock-<fingerprint>` in your own vault, kept on this machine rather than roamed
+`angou/unlock-<fingerprint>-<id>` in your own vault, kept on this machine rather than roamed
 with a domain profile. Windows protects it with DPAPI under your logon. Any program
 running as you can read it, the same as with the Secret Service or the Keychain. Over an
 ssh session with network logon there is no vault to reach, and angou falls back to asking
@@ -511,9 +511,16 @@ This takes the key out of the store, wraps it under a fresh 32-byte machine pass
 puts that password in the keyring. Afterwards the machine opens the store on its own, in
 about five milliseconds instead of a quarter of a second.
 
-If you delete the keyring entry, the machine can no longer open its local copy and nothing
-local can restore it. Run `angou bootstrap --force` with your recovery passphrase to set
-the machine up again.
+If you delete the keyring entry, or something replaces the password in it, the machine can
+no longer open its local copy and nothing local can restore it. The store itself is
+unaffected. Run `angou bootstrap --force` with your recovery passphrase to set the machine
+up again, or use "Set this machine up" in the GUI's Machine section. `angou doctor` says
+whether the entry really opens the local key.
+
+Each local key has a keyring entry of its own, so two copies of a store on one machine, or
+two data folders set up for one store, do not interfere. The exception
+is a local key you copy by hand: both copies use the same entry, and forgetting one breaks
+the other.
 
 `angou bootstrap --forget` undoes it. Run it before handing a machine on.
 
@@ -940,6 +947,25 @@ suite asserts what someone thought to assert; the diff asserts everything else.
   backstop, not as a plan.
 
 ## Changelog
+
+### 0.7.1
+
+- **Setting up a store twice on one machine no longer breaks the first setup.** The
+  password for a machine's local key was filed in the keyring under the store's name alone.
+  A second copy of the store, or a second data folder, replaced the password the first still
+  needed, with no warning. Each local key now has an entry of its own. A machine set up by
+  an older version keeps working as it is, and moves to its own entry the next time you run
+  `angou bootstrap --force` or `angou rekey --local`. After that, going back to 0.7.0 on that
+  machine means bootstrapping it again.
+- **An interrupted `angou bootstrap --force` or `angou rekey --local` leaves the machine
+  working.** The new key is checked before the old one is replaced.
+- **`angou bootstrap --forget` removes only the keyring entry that opens this machine's local
+  key,** and says so when it leaves one behind.
+- **`angou doctor` checks that the keyring entry opens the local key.** It used to report the
+  entry as present, and the machine as working, when the password in it was the wrong one.
+- **The GUI can repair a machine whose local key no longer opens.** "Set this machine up"
+  asked that same key to open the store first, so it failed. It now asks for the recovery
+  passphrase, and asks before replacing a key, as the CLI does.
 
 ### 0.7.0
 

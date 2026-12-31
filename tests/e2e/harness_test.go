@@ -62,6 +62,8 @@ type env struct {
 	// about what the binary works out for itself: with the variable set there is
 	// nothing left for a remembered store to decide.
 	noStoreEnv bool
+	// dataHome overrides XDG_DATA_HOME, for a second setup of one store.
+	dataHome string
 }
 
 // version asks the binary what version it is.
@@ -280,6 +282,9 @@ func (e *env) childEnv() []string {
 		"XDG_STATE_HOME":  filepath.Join(e.home, ".local", "state"),
 		"XDG_RUNTIME_DIR": e.runtimeDir,
 		"ANGOU_STORE":     e.store,
+	}
+	if e.dataHome != "" {
+		xdg["XDG_DATA_HOME"] = e.dataHome
 	}
 	if e.noStoreEnv {
 		delete(xdg, "ANGOU_STORE")

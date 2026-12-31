@@ -77,10 +77,18 @@ func secretServiceAvailable() bool {
 
 // openSecretService connects and resolves the default collection.
 func openSecretService() (Keyring, error) {
-	conn, err := dbus.SessionBus()
+	// A connection of its own. dbus.SessionBus is shared by the whole process, so
+	// closing one Keyring would cut off every other one in use.
+	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, fmt.Errorf("%w: session bus: %w", ErrUnavailable, err)
 	}
+	opened := false
+	defer func() {
+		if !opened {
+			_ = conn.Close()
+		}
+	}()
 	service := conn.Object(ssService, ssPath)
 
 	// A plain session: the transport is a unix socket already restricted to this
@@ -108,6 +116,7 @@ func openSecretService() (Keyring, error) {
 	if err := s.unlockCollection(collectionPath); err != nil {
 		return nil, err
 	}
+	opened = true
 	return s, nil
 }
 

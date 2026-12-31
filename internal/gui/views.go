@@ -461,6 +461,10 @@ func (u *ui) buildMachine() fyne.CanvasObject {
 	safe := container.NewVBox(
 		action("Set this machine up", "Store a local key so commands stop asking for the recovery passphrase.",
 			"Bootstrap", false, func() {
+				if core.HasLocalKey(u.storeDir()) {
+					u.confirmReplaceLocalKey()
+					return
+				}
 				u.withSession("Bootstrap", func(s *core.Session) error {
 					exported, err := s.ExportLocalIdentity()
 					if err != nil {
@@ -471,15 +475,7 @@ func (u *ui) buildMachine() fyne.CanvasObject {
 					if err != nil {
 						return err
 					}
-					if !r.UsedKeyring {
-						fyne.Do(func() {
-							u.sh.Flash("No keyring is available on this machine, so the identity was not "+
-								"re-protected here. The store remains reachable with the recovery "+
-								"passphrase. Cause: "+r.Cause.Error(), fd.StatusWarn)
-						})
-						return nil
-					}
-					u.ok("This machine now opens the store without the recovery passphrase.")
+					u.reportSetUp(r)
 					return nil
 				})
 			}),
@@ -535,8 +531,12 @@ func (u *ui) buildMachine() fyne.CanvasObject {
 								u.ok("This machine holds no local key for " + dir + ".")
 								return
 							}
-							u.ok("Removed this machine's local key. Commands will ask for the " +
-								"recovery passphrase again until you bootstrap.")
+							msg := "Removed this machine's local key. Commands will ask for the " +
+								"recovery passphrase again until you bootstrap."
+							if r.EntryKept != "" {
+								msg += " " + r.EntryKept
+							}
+							u.ok(msg)
 						}()
 					})
 			}),

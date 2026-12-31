@@ -84,10 +84,18 @@ func Open() (Keyring, error) {
 // on the user's desktop and wait for it, so WalletEnv is for selecting a wallet
 // the user already has, not for conjuring one.
 func openKWallet() (Keyring, error) {
-	conn, err := dbus.SessionBus()
+	// A connection of its own. dbus.SessionBus is shared by the whole process, so
+	// closing one Keyring would cut off every other one in use.
+	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, fmt.Errorf("%w: session bus: %w", ErrUnavailable, err)
 	}
+	opened := false
+	defer func() {
+		if !opened {
+			_ = conn.Close()
+		}
+	}()
 	object := conn.Object(kwalletService, dbus.ObjectPath(kwalletPath))
 
 	name := os.Getenv(WalletEnv)
@@ -109,6 +117,7 @@ func openKWallet() (Keyring, error) {
 	if err := k.openWallet(name); err != nil {
 		return nil, err
 	}
+	opened = true
 	return k, nil
 }
 
