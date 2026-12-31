@@ -215,11 +215,11 @@ A throwaway checker ran 0.7.0 and 0.7.1 builds against the real keyrings, in the
 session of each machine.
 
 - Windows: steps 1 to 4 pass, and so does repairing the fault from issue #9 on the command
-  line. The GUI part of step 5 was not run.
+  line and in the window.
 - macOS: steps 1 to 3 pass. Step 4 moved the key but left the old entry, which led to R4.3.
   With the fix, `rekey --local`, `bootstrap --forget` and the command-line
   repair all pass on a setup made by 0.7.0. The GUI repair could not be done, because progress
-  covered the passphrase box (R6.4). It has **not** been repeated on macOS with that fix.
+  covered the passphrase box (R6.4). With that fix it completes on macOS.
 - Linux: the GUI repair was driven through the real window on a virtual display. The build
   without R6.4 shows the covered box; the build with it completes the repair.
 
