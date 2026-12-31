@@ -99,6 +99,11 @@ setup has since overwritten.
 **R4.2** `bootstrap --forget` removes the local key either way. If it leaves an entry behind
 under R4.1, it says so and why.
 
+**R4.3** On macOS, an entry made by another build of angou can be removed. macOS identifies
+an unsigned program by its exact build, and `SecItemDelete` refuses an item another program
+made (-25244). angou then falls back to `SecKeychainItemDelete`, which is deprecated but does
+not refuse. Found on 2026-12-31 by running the upgrade on a Mac.
+
 ### R5 — Reporting
 
 **R5.1** `doctor` opens the local key with the entry's password, discards the result, and
@@ -146,6 +151,7 @@ Criteria marked (K) run the real binary against a real keyring, not a mock.
 - [x] R4 — (K) `--forget` in one setup leaves the other working and removes its own entry
 - [x] R4.1 — (K) `--forget` on a version 1 setup whose entry was overwritten leaves that
       entry and says so
+- [x] R4.3 — (K) On macOS, an entry another program made is removed
 - [x] R5.1 — (K) `doctor` reports a mismatched entry and does not claim the machine opens
       the store
 - [x] R5.2 — (K) A mismatched entry produces an error naming the repair command, and running
@@ -192,7 +198,17 @@ and Windows need a desktop session, because their keyrings do not answer over ss
 - Linux: steps 1 to 5 are covered by the end-to-end suite against the real wallet, with a
   binary built from the `v0.7.0` tag for the older setups. The GUI repair is driven through
   its buttons in a headless window. None of it was repeated by hand.
-- macOS and Windows: **not run.** Both need someone at the desktop.
+
+### Results (2026-12-31)
+
+A throwaway checker ran 0.7.0 and 0.7.1 builds against the real keyrings, in the desktop
+session of each machine.
+
+- Windows: steps 1 to 4 pass, and so does repairing the fault from issue #9 on the command
+  line. The GUI part of step 5 was not run.
+- macOS: steps 1 to 3 pass. Step 4 moved the key but left the old entry, which led to R4.3.
+  The fix passes a test against the real Keychain that fails without it. Steps 4 and 5 have
+  **not** been repeated with the fixed build.
 
 ### Prod visibility
 
@@ -206,6 +222,10 @@ Not applicable: a local tool with no telemetry.
   unaffected.
 - **Older angou on the same machine.** A 0.7.0 binary run with another data folder can still
   overwrite an old-style entry and break a version 1 setup.
+- **Password prompts on an upgraded Mac.** Reading an entry another build made raises two
+  login password prompts, and offered no "Always Allow" when tested. An upgraded Mac
+  therefore asks on every command until `rekey --local` or `bootstrap --force` replaces the
+  entry with one the new build made. This predates the change.
 - **Copied key files.** Copying `identity.local` to another data folder copies its ID, so
   both share one entry and forgetting one breaks the other. This is documented, not prevented.
 - **Unused entries.** Deleting a data folder by hand leaves its entry behind. The `Keyring`
@@ -223,3 +243,7 @@ Not applicable: a local tool with no telemetry.
   overwrite the only copy of the old one.
 - Move version 1 setups automatically on open: rejected because it makes reading a store
   rewrite key state, for a setup that already works.
+- Sign the macOS builds with one self-signed certificate: with two throwaway builds this cut
+  the two prompts to one, which offers "Always Allow". Not adopted here. It needs a key kept
+  on the build Mac, it does not remove the prompt, and whether macOS remembers the answer was
+  not tested.

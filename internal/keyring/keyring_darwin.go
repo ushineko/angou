@@ -143,6 +143,9 @@ func (k *keychain) Remove(storeID string) error {
 	item.SetAccount(EntryName(storeID))
 
 	err := gokeychain.DeleteItem(item)
+	if errors.Is(err, errInvalidOwnerEdit) {
+		err = deleteForeignItem(serviceName(), EntryName(storeID))
+	}
 	if err == nil || errors.Is(err, gokeychain.ErrorItemNotFound) {
 		return nil
 	}
